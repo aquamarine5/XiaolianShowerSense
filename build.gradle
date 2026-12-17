@@ -2,13 +2,13 @@ import org.hidetake.groovy.ssh.core.Remote
 
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '3.5.5'
-	id 'io.spring.dependency-management' version '1.1.6'
-	id 'org.hidetake.ssh' version '2.11.2'
+	id 'org.springframework.boot' version '3.5.16'
+	id 'io.spring.dependency-management' version '1.1.7'
+	id 'org.hidetake.ssh' version '2.12.0'
 }
 
 group = 'org.aquarngd'
-version = '0.7.0'
+version = '0.10'
 
 java {
 	toolchain {
@@ -26,9 +26,9 @@ repositories {
 }
 
 dependencies {
-	implementation 'com.alibaba:fastjson:2.0.28'
+	implementation 'com.alibaba:fastjson:2.0.66'
 	implementation 'jakarta.persistence:jakarta.persistence-api:3.1.0'
-	implementation 'junit:junit:4.13.1'
+	implementation 'junit:junit:4.13.2'
 	implementation 'org.springframework.boot:spring-boot-starter-test'
 	implementation 'org.springframework.boot:spring-boot-starter-web'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'

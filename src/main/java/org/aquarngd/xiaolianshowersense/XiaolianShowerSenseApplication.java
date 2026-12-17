@@ -74,13 +74,15 @@ public class XiaolianShowerSenseApplication {
                 ) CHARACTER SET utf8mb4""");
         jdbcTemplate.execute("""
                 CREATE TABLE xiaolian.showers (
-                    deviceId INT PRIMARY KEY,
-                    location VARCHAR(50) NOT NULL,
+                    residenceId INT NOT NULL,
                     displayNo TINYINT(3) NOT NULL,
+                    deviceId INT NOT NULL,
+                    location VARCHAR(50) NOT NULL,
                     status TINYINT(2) NOT NULL,
                     lastUsedTime TIMESTAMP NOT NULL,
                     lastWashTime TIMESTAMP NOT NULL,
-                    residenceId INT NOT NULL
+                    PRIMARY KEY (residenceId, displayNo),
+                    KEY idx_showers_deviceId (deviceId)
                 ) CHARACTER SET utf8mb4""");
         jdbcTemplate.execute("""
                 CREATE TABLE xiaolian.analyses (

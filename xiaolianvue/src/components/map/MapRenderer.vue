@@ -12,7 +12,7 @@ var contributors = ref("")
 const props = defineProps([
     "devicesList", "avgWashTime"
 ])
-wnetwork.get("/api/map?id=" + sessionStorage.getItem("residenceId"))
+wnetwork.get("/map?id=" + sessionStorage.getItem("residenceId"))
     .then(response => {
         isShowMap.value = response.data.data.isShowMap
         roadMap = response.data.data.mapdata
@@ -20,10 +20,10 @@ wnetwork.get("/api/map?id=" + sessionStorage.getItem("residenceId"))
     })
 const mapData = computed(() => {
     if (isShowMap.value == false) return []
+    if (!Array.isArray(props.devicesList) || props.devicesList.length == 0) return []
     let newMapData = []
-    roadMap.forEach(element => {
+    ;(roadMap || []).forEach(element => {
         let roadData = [[], []]
-        if (props.devicesList.value == []) return [];
         element[0].forEach(displayNo => {
             roadData[0].push(displayNo != -1 ? props.devicesList[displayNo - 1] : null)
         });
@@ -32,8 +32,6 @@ const mapData = computed(() => {
         });
         newMapData.push(roadData)
     });
-    console.log(newMapData)
-    console.log(props.devicesList)
     return newMapData;
 })
 const isReady = computed(() => {

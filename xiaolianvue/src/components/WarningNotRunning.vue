@@ -1,8 +1,10 @@
 <script setup lang="js">
+import { onUnmounted } from 'vue';
 import LineMdAlertLoop from '~icons/line-md/alert-loop?width=28px&height=28px';
 var isrunning = defineModel('isrunning')
 check()
-setInterval(check, 60000)
+const timer = setInterval(check, 60000)
+onUnmounted(() => clearInterval(timer))
 function check() {
     var hour = new Date().getHours()
     isrunning.value = hour < 13 || hour >= 23

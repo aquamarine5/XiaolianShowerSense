@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalTime;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class XiaolianAnalysis {
@@ -21,11 +22,11 @@ public class XiaolianAnalysis {
 
     public long averageWashTime = 0L;
 
-    Map<Integer, List<List<Integer>>> residencesMap = new HashMap<>();
+    Map<Integer, List<List<Integer>>> residencesMap = new ConcurrentHashMap<>();
 
-    Map<Integer, Map<Integer, Long>> residencesLastWashTime = new HashMap<>();
+    Map<Integer, Map<Integer, Long>> residencesLastWashTime = new ConcurrentHashMap<>();
 
-    Map<Integer, Map<Integer, Long>> residencesLastUsedTime = new HashMap<>();
+    Map<Integer, Map<Integer, Long>> residencesLastUsedTime = new ConcurrentHashMap<>();
 
     public XiaolianAnalysis(JdbcTemplate jdbcTemplate) {
         logger = LoggerFactory.getLogger(XiaolianAnalysis.class);
@@ -46,17 +47,18 @@ public class XiaolianAnalysis {
             }
             residencesMap.put(residenceId, mapAllRoadData);
             if (!residencesLastWashTime.containsKey(residenceId)) {
-                residencesLastWashTime.put(residenceId, new HashMap<>());
+                residencesLastWashTime.put(residenceId, new ConcurrentHashMap<>());
             }
             if (!residencesLastUsedTime.containsKey(residenceId)) {
-                residencesLastUsedTime.put(residenceId, new HashMap<>());
+                residencesLastUsedTime.put(residenceId, new ConcurrentHashMap<>());
             }
             SqlRowSet residenceTimes = jdbcTemplate.queryForRowSet(
-                    "SELECT lastUsedTime,lastWashTime,deviceId FROM showers WHERE residenceId=?", residenceId);
+                    "SELECT lastUsedTime,lastWashTime,displayNo FROM showers WHERE residenceId=?", residenceId);
             while (residenceTimes.next()) {
-                residencesLastWashTime.get(residenceId).put(residenceTimes.getInt("deviceId"),
+                // 以 displayNo 作为设备身份，换机（deviceId 变化）后历史时间不会丢
+                residencesLastWashTime.get(residenceId).put(residenceTimes.getInt("displayNo"),
                         residenceTimes.getTimestamp("lastWashTime").getTime());
-                residencesLastUsedTime.get(residenceId).put(residenceTimes.getInt("deviceId"),
+                residencesLastUsedTime.get(residenceId).put(residenceTimes.getInt("displayNo"),
                         residenceTimes.getTimestamp("lastUsedTime").getTime());
             }
         }
@@ -75,35 +77,42 @@ public class XiaolianAnalysis {
             logger.warn("Analysis is disabled.");
             return;
         }
-        if (!residencesMap.containsKey(residenceId)) return;
+        List<List<Integer>> roads = residencesMap.get(residenceId);
+        if (roads == null || roads.isEmpty()) return;
         CheckDatabase(residenceId);
+        Map<Integer, Long> lastUsedTimes = residencesLastUsedTime.get(residenceId);
+        Map<Integer, Long> lastWashTimes = residencesLastWashTime.get(residenceId);
+        if (lastUsedTimes == null || lastWashTimes == null) return;
+
+        long now = System.currentTimeMillis();
         Map<Integer, Integer> predictedRoadTime = new HashMap<>();
         for (int i = 0; i < residences.size(); i++) {
             JSONObject washer = residences.getJSONObject(i);
-            int deviceId = washer.getInteger("deviceId");
+            // 与 updateShower 保持一致：设备身份用 displayNo，换机后历史时间仍然可用
+            int displayNo = washer.getInteger("dispNo");
             int calculatedTime = 0;
             if (washer.getInteger("deviceStatus") == WasherStatus.USING.value()) {
-                long predictedTime = averageWashTime -
-                        (System.currentTimeMillis() - residencesLastUsedTime.get(residenceId).get(deviceId));
+                long predictedTime = averageWashTime - (now - lastUsedTimes.getOrDefault(displayNo, 0L));
                 calculatedTime = predictedTime < 0 ? 5 * 60 : (int) (predictedTime / 1000);
             } else if (washer.getInteger("deviceStatus") == WasherStatus.NOT_USING.value()) {
-                if (System.currentTimeMillis() - residencesLastWashTime.get(residenceId).get(deviceId) <= 360000) {
+                if (now - lastWashTimes.getOrDefault(displayNo, 0L) <= 360000) {
                     calculatedTime = 60;
                 }
             } else {
                 calculatedTime = 3 * 60;
             }
-            predictedRoadTime.put(washer.getInteger("dispNo"), calculatedTime);
+            predictedRoadTime.put(displayNo, calculatedTime);
         }
         logger.warn("predictedRoadTime: {}", predictedRoadTime);
         List<Integer> allPredictedTime = new ArrayList<>();
-        for (int i = 0; i < residencesMap.get(residenceId).size(); i++) {
+        for (List<Integer> road : roads) {
             int roadPredictedTime = 0;
-            for (int j = 0; j < residencesMap.get(residenceId).get(i).size(); j++) {
-                roadPredictedTime += predictedRoadTime.get(residencesMap.get(residenceId).get(i).get(j));
+            for (Integer dispNo : road) {
+                roadPredictedTime += predictedRoadTime.getOrDefault(dispNo, 0);
             }
             allPredictedTime.add(roadPredictedTime);
         }
+        if (allPredictedTime.isEmpty()) return;
         LocalTime currentTime = LocalTime.now();
         String valueName = String.format("3%s%s",
                 currentTime.getHour() < 10 ? "0" + currentTime.getHour() : currentTime.getHour(),
@@ -118,11 +127,15 @@ public class XiaolianAnalysis {
             int currentAvgData = sqlRowSet.getInt("avgv");
             int currentMaxData = sqlRowSet.getInt("maxv");
 
+            int newMinData = (currentMinData * count + allPredictedTime.stream().min(Integer::compareTo).orElse(currentMinData)) / (count + 1);
+            int newAvgData = (currentAvgData * count + allPredictedTime.stream().mapToInt(Integer::intValue).sum() / allPredictedTime.size()) / (count + 1);
+            int newMaxData = (currentMaxData * count + allPredictedTime.stream().max(Integer::compareTo).orElse(currentMaxData)) / (count + 1);
+
             jdbcTemplate.update("UPDATE analyses SET minv = ?, avgv = ?, maxv = ?, count = count+1 WHERE residenceId=? and timePos = ?",
+                    newMinData,
+                    newAvgData,
+                    newMaxData,
                     residenceId,
-                    (currentMinData * count + allPredictedTime.stream().min(Integer::compareTo).orElse(currentMinData)) / (count + 1),
-                    (currentAvgData * count + allPredictedTime.stream().mapToInt(Integer::intValue).sum() / allPredictedTime.size()) / (count + 1),
-                    (currentMaxData * count + allPredictedTime.stream().max(Integer::compareTo).orElse(currentMaxData)) / (count + 1),
                     valueName);
         }
     }

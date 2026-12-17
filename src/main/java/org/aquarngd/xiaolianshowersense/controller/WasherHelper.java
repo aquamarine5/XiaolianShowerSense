@@ -23,22 +23,25 @@ public class WasherHelper {
     public JSONObject GetWash(@RequestParam("id") int id) {
         JSONObject jsonObject = new JSONObject();
         SqlRowSet rs = jdbcTemplate.queryForRowSet("SELECT status,location,lastUsedTime,lastWashTime,displayNo FROM showers WHERE residenceId = ?", id);
+        jdbcTemplate.execute("UPDATE config SET requestTimes = requestTimes + 1 LIMIT 1");
         SqlRowSet dataResult = jdbcTemplate.queryForRowSet("SELECT avgWashTime,avgWashCount,requestTimes FROM config");
         JSONObject devices = new JSONObject();
         int length = 0;
         while (rs.next()) {
             JSONObject device = new JSONObject();
+            int displayNo = rs.getInt("displayNo");
             device.put("status", rs.getInt("status"));
             device.put("name", rs.getString("location"));
             device.put("wtime", rs.getTimestamp("lastWashTime").getTime());
             device.put("time", rs.getTimestamp("lastUsedTime").getTime());
-            devices.put(String.valueOf(rs.getInt("displayNo")), device);
-            length++;
+            devices.put(String.valueOf(displayNo), device);
+            // 前端按 1..length 遍历并 devicesList[displayNo-1] 取设备，
+            // 编号不连续时不能用行数当上界，否则最大编号的设备会被整台漏掉
+            length = Math.max(length, displayNo);
         }
         jsonObject.put("devices", devices);
         jsonObject.put("length", length);
         if (dataResult.next()) {
-            jdbcTemplate.execute("UPDATE config SET requestTimes = requestTimes + 1 LIMIT 1");
             jsonObject.put("avgWashTime", dataResult.getLong("avgWashTime"));
             jsonObject.put("avgWashCount", dataResult.getLong("avgWashCount"));
             jsonObject.put("requestTimes", dataResult.getInt("requestTimes"));
@@ -56,11 +59,13 @@ public class WasherHelper {
         int length = 0;
         while (rs.next()) {
             JSONObject device = new JSONObject();
+            int displayNo = rs.getInt("displayNo");
             device.put("status", rs.getInt("status"));
             device.put("wtime", rs.getTimestamp("lastWashTime").getTime());
             device.put("time", rs.getTimestamp("lastUsedTime").getTime());
-            devices.put(String.valueOf(rs.getInt("displayNo")), device);
-            length++;
+            devices.put(String.valueOf(displayNo), device);
+            // 同 GetWash：上界取最大编号而不是行数
+            length = Math.max(length, displayNo);
         }
         jsonObject.put("devices", devices);
         jsonObject.put("length", length);

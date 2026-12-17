@@ -6,7 +6,7 @@ var selectedValue = defineModel('residenceId')
 var placeholderText = defineModel('residenceText')
 var residences = defineModel("residences")
 residences.value = []
-wnetwork.get("/api/list")
+wnetwork.get("/list")
     .then(response => {
         residences.value = response.data.data
         selectedValue.value = parseInt(sessionStorage.getItem("residenceId"))
@@ -44,9 +44,10 @@ function onChangeSelectedValue(value) {
 </template>
 
 <style>
-.residenceList_tips{
+.residenceList_tips {
     font-size: smaller;
 }
+
 .residenceList_notice_icon {
     padding-right: 11px;
     padding-left: 8px;

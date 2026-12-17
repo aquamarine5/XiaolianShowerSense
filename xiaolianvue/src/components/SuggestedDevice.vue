@@ -1,4 +1,5 @@
 <script setup lang="js">
+import { onUnmounted } from 'vue';
 
 const props = defineProps({
     name: {
@@ -33,6 +34,7 @@ timeText.value = formatDate(new Date().getTime() - props.tme)
 var timer = setInterval(function () {
     timeText.value = formatDate(new Date().getTime() - props.tme)
 }, 1000)
+onUnmounted(() => clearInterval(timer))
 </script>
 
 <template>

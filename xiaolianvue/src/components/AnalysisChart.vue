@@ -145,7 +145,7 @@ function formatDateLined(t) {
 }
 export default {
     mounted() {
-        wnetwork.get("/api/analysis?residenceId=" + sessionStorage.getItem("residenceId")).then(response => {
+        wnetwork.get("/analysis?residenceId=" + sessionStorage.getItem("residenceId")).then(response => {
             console.log(response.data);
             isDataReady.value = true;
             if (response.data.data == "x") {
@@ -159,21 +159,18 @@ export default {
             let maxData = [];
             for (let i = response.data.data.startTime; i <= response.data.data.endTime; i % 100 == 50 ? i += 50 : i += 10) {
                 let strTimePos = i.toString();
+                let row = response.data.data[strTimePos] || {};
                 xAxisData.push(strTimePos.substring(1, 3) + " : " + strTimePos.substring(3, 5));
-                minData.push(response.data.data[strTimePos].minv);
-                avgData.push(response.data.data[strTimePos].avgv);
-                maxData.push(response.data.data[strTimePos].maxv);
-            }
-
-            function getRoundedMinutes() {
-                const now = new Date();
-                const minutes = now.getMinutes();
-                const roundedMinutes = Math.round(minutes / 10) * 10;
-                return roundedMinutes;
+                minData.push(row.minv ?? 0);
+                avgData.push(row.avgv ?? 0);
+                maxData.push(row.maxv ?? 0);
             }
 
             let nowTime = new Date();
-            let nowTimePos = 80000 + nowTime.getHours() * 100 + getRoundedMinutes();
+            let nowRoundedMinutes = Math.floor(nowTime.getMinutes() / 10) * 10;
+            let nowTimePos = 30000 + nowTime.getHours() * 100 + nowRoundedMinutes;
+            let nowTimeLabel = String(nowTime.getHours()).padStart(2, '0') + " : "
+                + String(nowRoundedMinutes).padStart(2, '0');
             let timePosDuration = response.data.data.endTime - response.data.data.startTime;
             nextTick(() => {
                 var chart = echarts.init(this.$refs.chart);
@@ -260,7 +257,7 @@ export default {
                             },
                             data: [{
                                 name: "当前时间",
-                                xAxis: nowTime.getHours() + " : " + getRoundedMinutes()
+                                xAxis: nowTimeLabel
                             }]
                         }
                     }],
@@ -270,8 +267,8 @@ export default {
                         animation: true,
                         minSpan: 20,
                         maxSpan: 100,
-                        start: nowTimePos < response.data.data.startTime || nowTimePos > response.data.data.endTime ? 0 : (nowTimePos - response.data.data.startTime - 80) / timePosDuration * 100,
-                        end: nowTimePos < response.data.data.startTime || nowTimePos > response.data.data.endTime ? 100 : (nowTimePos - response.data.data.startTime + 80) / timePosDuration * 100,
+                        start: (nowTimePos < response.data.data.startTime || nowTimePos > response.data.data.endTime || timePosDuration <= 0) ? 0 : (nowTimePos - response.data.data.startTime - 80) / timePosDuration * 100,
+                        end: (nowTimePos < response.data.data.startTime || nowTimePos > response.data.data.endTime || timePosDuration <= 0) ? 100 : (nowTimePos - response.data.data.startTime + 80) / timePosDuration * 100,
                         show: true,
                         handleSize: 8
                     }],

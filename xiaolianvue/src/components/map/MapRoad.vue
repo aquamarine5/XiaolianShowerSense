@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onUnmounted } from 'vue';
 import MapWasher from './MapWasher.vue';
 
 
@@ -47,7 +47,8 @@ function refreshTime() {
     roadDisplayValue.value = result <= 1 ? result : 1
 }
 refreshTime()
-setInterval(refreshTime, 1000);
+const timer = setInterval(refreshTime, 1000);
+onUnmounted(() => clearInterval(timer));
 
 const startColor = { r: 65, g: 179, b: 73 }; // 起始颜色：绿色
 const endColor = { r: 244, g: 62, b: 6 }; // 结束颜色：红色

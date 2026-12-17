@@ -6,6 +6,7 @@ import jakarta.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -50,11 +51,17 @@ public class XiaolianWebPortal {
         return httpHeaders;
     }
 
-    private static JSONObject getLoginJsonObject() {
+    @Value("${xiaolian.mobile}")
+    private String mobile;
+
+    @Value("${xiaolian.password}")
+    private String password;
+
+    private JSONObject getLoginJsonObject() {
         JSONObject loginData = new JSONObject();
         loginData.put("appList", new JSONArray());
-        loginData.put("mobile", "19030827318");
-        loginData.put("password", "070304syz");
+        loginData.put("mobile", mobile);
+        loginData.put("password", password);
         loginData.put("appVersion", "1.4.8");
         loginData.put("system", "2");
         loginData.put("model", "DCO-AL00");
@@ -110,15 +117,22 @@ public class XiaolianWebPortal {
                 "https://mapi.xiaolianhb.com/mp/login", httpEntity, JSONObject.class);
         logger.info("try re-login.");
         JSONObject response = responseEntity.getBody();
-        if (response != null) {
-            logger.info("sql: login response: {}", response.toJSONString());
-            String newAccessToken = response.getJSONObject("data").getString("accessToken");
-            String newRefreshToken = response.getJSONObject("data").getString("refreshToken");
-            jdbcTemplate.update("UPDATE config SET accessToken = ?, refreshToken = ? LIMIT 1",
-                    newAccessToken, newRefreshToken);
-            accessToken = newAccessToken;
-            refreshToken = newRefreshToken;
+        if (response == null) {
+            logger.error("re-login failed: empty response body.");
+            return;
         }
+        logger.info("sql: login response: {}", response.toJSONString());
+        JSONObject data = response.getJSONObject("data");
+        if (data == null) {
+            logger.error("re-login failed: {} ({})", response.getString("msg"), response.getString("code"));
+            return;
+        }
+        String newAccessToken = data.getString("accessToken");
+        String newRefreshToken = data.getString("refreshToken");
+        jdbcTemplate.update("UPDATE config SET accessToken = ?, refreshToken = ? LIMIT 1",
+                newAccessToken, newRefreshToken);
+        accessToken = newAccessToken;
+        refreshToken = newRefreshToken;
     }
 
     public JSONObject sendPostRequest(String url, JSONObject data, @Nullable String referer) {
@@ -126,17 +140,20 @@ public class XiaolianWebPortal {
     }
 
     private JSONObject trySendPostRequest(String url, JSONObject data, @Nullable String referer) {
-        HttpEntity<JSONObject> httpPostEntity = new HttpEntity<>(data, getHttpHeaders(referer));
-        ResponseEntity<JSONObject> postResponse = null;
         try {
-            postResponse = restTemplate.postForEntity(url, httpPostEntity, JSONObject.class);
+            return restTemplate
+                    .postForEntity(url, new HttpEntity<>(data, getHttpHeaders(referer)), JSONObject.class)
+                    .getBody();
         } catch (HttpClientErrorException e) {
-            if (e.getStatusCode() == HttpStatusCode.valueOf(401)) {
-                relogin();
-                postResponse = restTemplate.postForEntity(url, new HttpEntity<>(data, getHttpHeaders(referer)), JSONObject.class);
+            if (e.getStatusCode().value() != 401) {
+                logger.warn("post {} failed: {} {}", url, e.getStatusCode(), e.getResponseBodyAsString());
+                throw e;
             }
-            logger.info("error 401: {}", e.getResponseBodyAsString());
+            logger.info("access token expired, try re-login.");
+            relogin();
+            return restTemplate
+                    .postForEntity(url, new HttpEntity<>(data, getHttpHeaders(referer)), JSONObject.class)
+                    .getBody();
         }
-        return postResponse.getBody();
     }
 }

@@ -2,7 +2,7 @@ import axios from 'axios';
 import { ElNotification } from 'element-plus';
 
 const service = axios.create({
-    baseURL: "http://wash.aquamarine5.fun",
+    baseURL: import.meta.env.DEV ? "http://127.0.0.1:3017" : "/api",
     timeout: 5000
 });
 
@@ -20,9 +20,10 @@ service.interceptors.response.use(
     },
     error => {
         console.log(error);
+        const message = error.response?.data?.message || error.message || '发生未知错误';
         ElNotification({
-            title: error.message,
-            message: error.response.data.message || '发生未知错误',
+            title: '请求失败',
+            message: message,
             type: 'error',
         });
         return Promise.reject(error);

@@ -138,12 +138,12 @@ export default {
             return hours + " 时 " + minutes + " 分 " + seconds + " 秒"
         },
         getDevices() {
-            wnetwork.get("/api/wash?id=" + sessionStorage.getItem("residenceId"))
+            wnetwork.get("/wash?id=" + sessionStorage.getItem("residenceId"))
                 .then(response => {
                     var json = response.data.data
                     console.log(json)
                     var out = []
-                    for (let index = 1; index < json.length; index++) {
+                    for (let index = 1; index <= json.length; index++) {
                         let element = json.devices[index]
                         if (element == undefined) continue;
                         out[index - 1] = {
@@ -158,6 +158,8 @@ export default {
                     this.avgWashTimeText = json.avgWashTime
                     this.requestTimes = json.requestTimes
                     this.devicesList = out;
+                    this.suggestedTryDevicesList = []
+                    this.suggestedWaitDevicesList = []
                     out.forEach(element => {
                         if (element == undefined) return;
                         if (element.status == 1 && (new Date().getTime() - element.wtime) > 360000) {
@@ -177,13 +179,14 @@ export default {
         refreshDevices() {
             var hour = new Date().getHours()
             if (hour < 13 || hour > 23) return;
-            wnetwork.get("/api/refresh?id=" + sessionStorage.getItem("residenceId"))
+            wnetwork.get("/refresh?id=" + sessionStorage.getItem("residenceId"))
                 .then(response => {
                     var json = response.data.data
                     console.log(json)
-                    for (let index = 1; index < json.length; index++) {
+                    for (let index = 1; index <= json.length; index++) {
                         let element = json.devices[index]
                         if (element == undefined) continue;
+                        if (this.devicesList[index - 1] == undefined) continue;
                         this.devicesList[index - 1].status = element.status
                         this.devicesList[index - 1].time = element.time
                     }
@@ -207,7 +210,6 @@ export default {
                     console.log("refresh devices")
                 }).catch(function (err) {
                     console.log(err)
-                    return out;
                 })
         }
     }
